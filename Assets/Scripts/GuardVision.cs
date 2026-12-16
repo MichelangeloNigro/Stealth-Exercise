@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using Unity.Mathematics;
 using UnityEditor.ShaderGraph.Internal;
 using UnityEngine;
 
@@ -12,7 +14,15 @@ public class GuardVision : MonoBehaviour
     [SerializeField] private float turningSpeed = 1f; // speed at which the guard turns towards the player
     [SerializeField] private float turningRange = 5f; // Speed of rotation towards the player
 
-    [SerializeField] int[] trianglesN;
+    private List<int> trianglesN = new List<int>();
+
+    private void addTriangle(int vertex, int point1, int point2)
+    {
+        trianglesN.Add(vertex);
+        trianglesN.Add(point1);
+        trianglesN.Add(point2);
+    }
+    [SerializeField] int rays = 1;
 
     public Mesh FOVMesh;
 
@@ -22,13 +32,14 @@ public class GuardVision : MonoBehaviour
         player = GameObject.FindGameObjectWithTag("Player").transform; // Find the player by tag
     }
 
+
     private void CreateMeshFOV(Vector3[] vertex, Vector2[] uvs)
     {
         FOVMesh = new Mesh
         {
             vertices = vertex,
             uv = uvs,
-            triangles = trianglesN
+            triangles = trianglesN.ToArray()
         };
         FOVMesh.RecalculateNormals();
         fovMeshFilter.mesh = FOVMesh;
@@ -37,9 +48,16 @@ public class GuardVision : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        trianglesN.Clear();
         List<Vector3> points = new List<Vector3>();
         points.Add(fovMeshFilter.transform.InverseTransformPoint(transform.position));
         Debug.DrawLine(transform.position, player.position, Color.red); // Draw a line to the player for debugging
+        List<Vector2> uvs = new List<Vector2>()
+         {
+            new Vector2(0.5f, 0f), // Guard: tip
+            new Vector2(0f, 1f)   // Left endpoint
+        };
+
 
         Vector3 LeftBoundary = Quaternion.AngleAxis(-visionAngle / 2f, Vector3.up) * transform.forward; // Calculate left boundary of vision cone
         Vector3 RightBoundary = Quaternion.AngleAxis(visionAngle / 2f, Vector3.up) * transform.forward; // Calculate right boundary of vision cone
@@ -51,17 +69,56 @@ public class GuardVision : MonoBehaviour
         Vector3 endPointLeft = leftHitDetected ? leftHit.point : transform.position + LeftBoundary * visionRange; // Calculate endpoint of left boundary
         Vector3 endPointRight = rightHitDetected ? rightHit.point : transform.position + RightBoundary * visionRange; // Calculate endpoint of right boundary
         points.Add(fovMeshFilter.transform.InverseTransformPoint(endPointLeft));
-        points.Add(fovMeshFilter.transform.InverseTransformPoint(endPointRight));
 
         Debug.DrawLine(transform.position, endPointLeft, Color.yellow); // Draw the vision cone for debugging
         Debug.DrawLine(transform.position, endPointRight, Color.yellow); // Draw the vision cone for debugging
-        Vector2[] uvs =
-{
-    new Vector2(0.5f, 0f), // Guard: tip
-    new Vector2(0f, 1f),   // Left endpoint
-    new Vector2(1f, 1f)    // Right endpoint
-};
-        CreateMeshFOV(points.ToArray(),uvs);
+        List<Vector3> leftPoints = new List<Vector3>();
+        List<Vector3> rightPoints = new List<Vector3>();
+        for (var x = 0; x < rays; x++)
+        {
+            float rayintermidiate = (visionAngle / 2f) / (rays + 1);
+            Vector3 boundright = transform.position + (Quaternion.AngleAxis(rayintermidiate * (x + 1), Vector3.up) * transform.forward) * visionRange;
+            Vector3 boundLeft = transform.position + (Quaternion.AngleAxis(-rayintermidiate * (x + 1), Vector3.up) * transform.forward) * visionRange;
+            bool leftHitIntermidiateDetected = Physics.Raycast(transform.position,
+            (boundLeft - transform.position).normalized,
+            out RaycastHit leftHitIntermediate,
+            visionRange,
+            obstructionMask); // Raycast to the left boundary
+            bool rightHitIntermidaiteDetected = Physics.Raycast(transform.position,
+    (boundright - transform.position).normalized,
+    out RaycastHit rightHitIntermediate,
+    visionRange,
+    obstructionMask); // Raycast to the right boundary
+
+
+            Vector3 endPointLeftIntermediate =
+                leftHitIntermidiateDetected ? leftHitIntermediate.point : boundLeft;
+
+            Vector3 endPointRightIntermediate =
+                rightHitIntermidaiteDetected ? rightHitIntermediate.point : boundright;
+
+            rightPoints.Add(fovMeshFilter.transform.InverseTransformPoint(endPointRightIntermediate));
+            leftPoints.Add(fovMeshFilter.transform.InverseTransformPoint(endPointLeftIntermediate));
+
+        }
+        points.AddRange(leftPoints.AsEnumerable().Reverse());
+        points.AddRange(rightPoints);
+        points.Add(fovMeshFilter.transform.InverseTransformPoint(endPointRight));
+        uvs.Clear();
+        uvs.Add(new Vector2(0.5f, 0f)); // Guard
+
+        for (int i = 1; i < points.Count; i++)
+        {
+            float u = (float)(i - 1) / (points.Count - 2);
+            uvs.Add(new Vector2(u, 1f));
+        }
+        for (int i = 1; i < points.Count - 1; i++)
+        {
+            addTriangle(0, i, i + 1);
+        }
+
+
+        CreateMeshFOV(points.ToArray(), uvs.ToArray());
         float distanceToPlayer = Vector3.Distance(transform.position, player.position); // Calculate distance to the player
         if (distanceToPlayer <= visionRange) // Check if the player is within vision range
         {

@@ -1063,7 +1063,7 @@ MonoBehaviour:
     m_Bits: 8
   turningSpeed: 1
   turningRange: 5
-  trianglesN: 000000000100000002000000
+  rays: 30
   FOVMesh: {fileID: 0}
 --- !u!1 &1622223856
 GameObject:
