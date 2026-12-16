@@ -6,25 +6,30 @@ using UnityEngine;
 
 public class GuardVision : MonoBehaviour
 {
-    private Transform player; // Reference to the player's transform
-    [SerializeField] MeshFilter fovMeshFilter;
-    [SerializeField] private float visionRange = 10f; // Range of the guard's vision
-    [SerializeField] private float visionAngle = 45f; // Angle of the guard's vision cone
-    [SerializeField] private LayerMask obstructionMask; // Layer mask for obstacles that can block vision
-    [SerializeField] private float turningSpeed = 1f; // speed at which the guard turns towards the player
-    [SerializeField] private float turningRange = 5f; // Speed of rotation towards the player
+   private Transform player;
 
-    private List<int> trianglesN = new List<int>();
+    [Header("Field of View")]
+    [SerializeField] private MeshFilter fovMeshFilter;
+    [SerializeField] private float visionRange = 10f;
+    [SerializeField] private float visionAngle = 45f;
+    [SerializeField] private LayerMask obstructionMask;
+    [SerializeField, Min(1)] private int trianglesNumber = 10;
 
+    [Header("Guard Movement")]
+    [SerializeField] private float turningSpeed = 1f;
+    [SerializeField] private float turningRange = 5f;
+
+    private Mesh FOVMesh;
+
+    private readonly List<Vector3> points = new();
+    private readonly List<Vector2> uvs = new();
+    private readonly List<int> trianglesN = new();
     private void addTriangle(int vertex, int point1, int point2)
     {
         trianglesN.Add(vertex);
         trianglesN.Add(point1);
         trianglesN.Add(point2);
     }
-    [SerializeField] int trianglesNumber = 1;
-
-    public Mesh FOVMesh;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
@@ -51,9 +56,9 @@ public class GuardVision : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        points.Clear();
+        uvs.Clear();
         trianglesN.Clear();
-        List<Vector3> points = new List<Vector3>();
-        List<Vector2> uvs = new List<Vector2>();
 
         //Si creano e si aggiungono il primo punto e la sua uv, cioè l'origine della guardia, il vertice del triangolo.
         points.Add(fovMeshFilter.transform.InverseTransformPoint(transform.position));
@@ -103,5 +108,10 @@ public class GuardVision : MonoBehaviour
                 }
             }
         }
+    }
+    private void OnDestroy()
+    {
+        if (FOVMesh != null)
+            Destroy(FOVMesh);
     }
 }
