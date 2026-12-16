@@ -248,7 +248,7 @@ GameObject:
   - component: {fileID: 298165758}
   m_Layer: 0
   m_Name: Player
-  m_TagString: Untagged
+  m_TagString: Player
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -665,7 +665,7 @@ GameObject:
   - component: {fileID: 442126700}
   - component: {fileID: 442126699}
   - component: {fileID: 442126698}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Cube
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -826,8 +826,9 @@ GameObject:
   - component: {fileID: 1578094536}
   - component: {fileID: 1578094535}
   - component: {fileID: 1578094534}
+  - component: {fileID: 1578094538}
   m_Layer: 0
-  m_Name: Capsule (1)
+  m_Name: Guard
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -921,13 +922,32 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1578094533}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
   m_LocalPosition: {x: -8.42234, y: 1, z: 13.63}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
+--- !u!114 &1578094538
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1578094533}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 373682680b793e14d99f6376845eee33, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GuardVision
+  visionRange: 10
+  visionAngle: 45
+  obstructionMask:
+    serializedVersion: 2
+    m_Bits: 8
+  turningSpeed: 1
+  turningRange: 5
 --- !u!1 &1622223856
 GameObject:
   m_ObjectHideFlags: 0
@@ -940,7 +960,7 @@ GameObject:
   - component: {fileID: 1622223859}
   - component: {fileID: 1622223858}
   - component: {fileID: 1622223857}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Cube (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
