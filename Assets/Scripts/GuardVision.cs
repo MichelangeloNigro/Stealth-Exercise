@@ -1,12 +1,9 @@
 using System.Collections.Generic;
-using System.Linq;
-using Unity.Mathematics;
-using UnityEditor.ShaderGraph.Internal;
 using UnityEngine;
 
 public class GuardVision : MonoBehaviour
 {
-   private Transform player;
+    private Transform player;
 
     [Header("Field of View")]
     [SerializeField] private MeshFilter fovMeshFilter;
@@ -42,19 +39,35 @@ public class GuardVision : MonoBehaviour
         fovMeshFilter.mesh = FOVMesh;
     }
 
-
-    private void CreateMeshFOV(Vector3[] points, Vector2[] uvs)
+    private void CheckPlayerVisibility()
     {
-        FOVMesh.Clear();
-        FOVMesh.SetVertices(points);
-        FOVMesh.SetUVs(0, uvs);
-        FOVMesh.SetTriangles(trianglesN, 0);
-        FOVMesh.RecalculateNormals();
-        FOVMesh.RecalculateBounds();
-    }
+        float distanceToPlayer = Vector3.Distance(transform.position, player.position); // Calculate distance to the player
+        if (distanceToPlayer <= visionRange) // Check if the player is within vision range
+        {
 
-    // Update is called once per frame
-    void Update()
+            Vector3 directionToPlayer = player.position - transform.position;
+            directionToPlayer.y = 0f;
+
+            Vector3 forward = transform.forward;
+            forward.y = 0f;
+
+            float angleToPlayer = Vector3.Angle(forward, directionToPlayer);
+
+            if (angleToPlayer <= visionAngle / 2f) // Check if the player is within vision angle
+            {
+                if (!Physics.Linecast(transform.position, player.position, obstructionMask)) // Check for obstructions
+                {
+                    Debug.Log("Player detected!"); // Player is detected
+                    // Add logic for what happens when the player is detected (e.g., alert state)
+                }
+                else
+                {
+                    Debug.Log("Player in sight but obstructed!"); // Player is obstructed
+                }
+            }
+        }
+    }
+    private void CreateMeshFOV()
     {
         points.Clear();
         uvs.Clear();
@@ -78,7 +91,8 @@ public class GuardVision : MonoBehaviour
             Vector3 endPoint = HitDetected ? Hit.point : transform.position + RayDirection * visionRange; // Calculate endpoint of left boundary
             //we firstly add the new point at it's uv, and then create a triangle
             points.Add(fovMeshFilter.transform.InverseTransformPoint(endPoint));
-            uvs.Add(new Vector2(t, 1f));
+            float v = HitDetected ? Hit.distance / visionRange : 1f;
+            uvs.Add(new Vector2(t, v));
             //senza l'if creeremmo un triangolo 0,0,1 che non ha senso
             if (x > 0)
             {
@@ -87,27 +101,20 @@ public class GuardVision : MonoBehaviour
 
         }
 
-        CreateMeshFOV(points.ToArray(), uvs.ToArray());
-        float distanceToPlayer = Vector3.Distance(transform.position, player.position); // Calculate distance to the player
-        if (distanceToPlayer <= visionRange) // Check if the player is within vision range
-        {
+        FOVMesh.Clear();
+        FOVMesh.SetVertices(points);
+        FOVMesh.SetUVs(0, uvs);
+        FOVMesh.SetTriangles(trianglesN, 0);
+        FOVMesh.RecalculateNormals();
+        FOVMesh.RecalculateBounds();
+    }
 
-            Vector3 directionToPlayer = (player.position - transform.position).normalized; // Calculate direction to the player
-            float angleToPlayer = Vector3.Angle(transform.forward, directionToPlayer); // Calculate angle to the player
+    // Update is called once per frame
+    void Update()
+    {
 
-            if (angleToPlayer <= visionAngle / 2f) // Check if the player is within vision angle
-            {
-                if (!Physics.Linecast(transform.position, player.position, obstructionMask)) // Check for obstructions
-                {
-                    Debug.Log("Player detected!"); // Player is detected
-                    // Add logic for what happens when the player is detected (e.g., alert state)
-                }
-                else
-                {
-                    Debug.Log("Player in sight but obstructed!"); // Player is obstructed
-                }
-            }
-        }
+        CreateMeshFOV();
+        CheckPlayerVisibility();
     }
     private void OnDestroy()
     {
