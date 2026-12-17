@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
+using UnityEngine.AI;
 
 public class GuardVision : MonoBehaviour
 {
@@ -11,6 +13,8 @@ public class GuardVision : MonoBehaviour
     [SerializeField] private float visionAngle = 45f;
     [SerializeField] private LayerMask obstructionMask;
     [SerializeField, Min(1)] private int trianglesNumber = 10;
+    [SerializeField, Min(0)] private int CornerPrecision = 0;
+
 
     [Header("Guard Movement")]
     [SerializeField] private float turningSpeed = 1f;
@@ -21,6 +25,9 @@ public class GuardVision : MonoBehaviour
     private readonly List<Vector3> points = new();
     private readonly List<Vector2> uvs = new();
     private readonly List<int> trianglesN = new();
+    private readonly List<HitInfo> raysHit = new();
+
+
     private void addTriangle(int vertex, int point1, int point2)
     {
         trianglesN.Add(vertex);
@@ -72,6 +79,7 @@ public class GuardVision : MonoBehaviour
         points.Clear();
         uvs.Clear();
         trianglesN.Clear();
+        raysHit.Clear();
 
         //Si creano e si aggiungono il primo punto e la sua uv, cioè l'origine della guardia, il vertice del triangolo.
         points.Add(fovMeshFilter.transform.InverseTransformPoint(transform.position));
@@ -84,21 +92,17 @@ public class GuardVision : MonoBehaviour
             float t = (float)x / trianglesNumber;
             float angle = Mathf.Lerp(-visionAngle / 2f, visionAngle / 2f, t);
             //we calculate the direction the ray has to take given the angle and the guard position
-            Vector3 RayDirection = Quaternion.AngleAxis(angle, Vector3.up) * transform.forward;
-            //We check if the vision is not obstructed by obstacles
-            bool HitDetected = Physics.Raycast(transform.position, RayDirection, out RaycastHit Hit, visionRange, obstructionMask); // Raycast to the left boundary
-            //we decide to either use the max distance point or the point where the vision collide with an obstacle
-            Vector3 endPoint = HitDetected ? Hit.point : transform.position + RayDirection * visionRange; // Calculate endpoint of left boundary
-            //we firstly add the new point at it's uv, and then create a triangle
-            points.Add(fovMeshFilter.transform.InverseTransformPoint(endPoint));
-            float v = HitDetected ? Hit.distance / visionRange : 1f;
-            uvs.Add(new Vector2(t, v));
-            //senza l'if creeremmo un triangolo 0,0,1 che non ha senso
+            HitInfo current = CastVisionRay(angle);
+            raysHit.Add(current);
+
             if (x > 0)
             {
-                addTriangle(0, x, x + 1);
+                HitInfo previous = raysHit[x - 1];
+                RefineInterval(previous, current, 0);
+
             }
 
+            AddVisionPoint(current);
         }
 
         FOVMesh.Clear();
@@ -109,10 +113,94 @@ public class GuardVision : MonoBehaviour
         FOVMesh.RecalculateBounds();
     }
 
+    private List<Collider> FindNearbyObstacles()
+    {
+        List<Collider> OnlyVisible = new List<Collider>();
+        var allObstacles = Physics.OverlapSphere(transform.position, visionRange, obstructionMask);
+        foreach (Collider Obstacle in allObstacles)
+        {
+            Vector3 directionToObstacle = Obstacle.transform.position - transform.position;
+            directionToObstacle.y = 0f;
+            Vector3 forward = transform.forward;
+            forward.y = 0f;
+
+            float angleToObstacle = Vector3.Angle(forward, directionToObstacle);
+
+            if (angleToObstacle <= visionAngle / 2f)
+            {
+                OnlyVisible.Add(Obstacle);
+                Debug.DrawLine(transform.position,Obstacle.transform.position,Color.blue);
+            }
+        }
+        return OnlyVisible;
+
+    }
+    private void RefineInterval(HitInfo previous, HitInfo current, int depth)
+    {
+        if (depth >= CornerPrecision)
+            return;
+        float angleToCast = (previous.angle + current.angle) / 2f;
+        HitInfo mid = CastVisionRay(angleToCast);
+
+        float leftDifference = Mathf.Abs(previous.Distance - mid.Distance);
+        float rightDifference = Mathf.Abs(mid.Distance - current.Distance);
+
+        bool differentCollider =
+            previous.target != mid.target ||
+            mid.target != current.target;
+
+        if (differentCollider || leftDifference > 2f || rightDifference > 2f)
+        {
+            Debug.DrawLine(transform.position, mid.point, Color.red);
+
+            RefineInterval(previous, mid, depth + 1);
+
+            AddVisionPoint(mid);
+
+            RefineInterval(mid, current, depth + 1);
+        }
+
+    }
+    private void AddVisionPoint(HitInfo ray)
+    {
+        points.Add(fovMeshFilter.transform.InverseTransformPoint(ray.point));
+
+        float u = (ray.angle + visionAngle / 2f) / visionAngle;
+        float vmid = ray.Distance / visionRange;
+
+        uvs.Add(new Vector2(u, vmid));
+
+        int lastVertex = points.Count - 1;
+        if (points.Count >= 3)
+        {
+            addTriangle(0, lastVertex - 1, lastVertex);
+        }
+    }
+    private HitInfo CastVisionRay(float angle)
+    {
+        Vector3 RayDirection =
+    Quaternion.AngleAxis(angle, Vector3.up) * transform.forward;
+
+        bool HitDetected = Physics.Raycast(
+            transform.position,
+            RayDirection,
+            out RaycastHit Hit,
+            visionRange,
+            obstructionMask
+        );
+
+        Vector3 endPoint = HitDetected
+            ? Hit.point
+            : transform.position + RayDirection * visionRange;
+
+        float distance = HitDetected ? Hit.distance : visionRange;
+        return new HitInfo(endPoint, HitDetected ? Hit.collider : null, angle, distance);
+    }
+
     // Update is called once per frame
     void Update()
     {
-
+        FindNearbyObstacles();
         CreateMeshFOV();
         CheckPlayerVisibility();
     }
@@ -120,5 +208,22 @@ public class GuardVision : MonoBehaviour
     {
         if (FOVMesh != null)
             Destroy(FOVMesh);
+    }
+}
+
+public struct HitInfo
+{
+    public float Distance;
+
+    public float angle;
+    public Vector3 point;
+    public Collider target;
+
+    public HitInfo(Vector3 contactP, Collider targ, float rayAngle, float dist)
+    {
+        point = contactP;
+        Distance = dist;
+        target = targ;
+        angle = rayAngle;
     }
 }
